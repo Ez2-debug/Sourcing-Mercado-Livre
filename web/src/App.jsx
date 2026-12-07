@@ -12,7 +12,7 @@ import { TIPOS_DE_RAZAO, faixaDePreco, montarRazao } from './razao.js';
 import { baixarPlanilha } from './planilha.js';
 import { CATEGORIAS, categoriaAmpla } from './categorias.js';
 import { ComoFunciona, JanelaDeAjuda } from './ajuda.jsx';
-import { agruparResultados, juntarFontes } from './buscaglobal.js';
+import { agruparResultados, idsDoTexto, juntarFontes } from './buscaglobal.js';
 
 /* ------------------------------------------------------------------ */
 /* Apoio                                                               */
@@ -588,8 +588,8 @@ function Numero({ rotulo, valor, nota }) {
   );
 }
 
-function PedirAnalise({ aoPedir }) {
-  const [texto, setTexto] = useState('');
+function PedirAnalise({ aoPedir, valorInicial }) {
+  const [texto, setTexto] = useState(valorInicial || '');
   const [estado, setEstado] = useState(null);
   if (comSupabase) return null;
   const enviar = (e) => {
@@ -692,7 +692,7 @@ function BuscaGlobal({ busca }) {
       {lista && !busca.trim() && <Card><p className="text-sm text-muted-foreground">Digite o nome de um produto na busca do topo.</p></Card>}
       {lista && busca.trim() && (
         <>
-          <p className="mb-3 text-sm text-muted-foreground"><span className="font-medium text-foreground">{total}</span> resultados para “{busca}” em {grupos.length} fontes. Todas as palavras precisam aparecer no nome ou na categoria.</p>
+          <p className="mb-3 text-sm break-all text-muted-foreground"><span className="font-medium text-foreground">{total}</span> resultados para {idsDoTexto(busca).size ? <>o anúncio <span className="font-mono">{[...idsDoTexto(busca)].join(', ')}</span></> : <>“{busca}”</>} em {grupos.length} fontes.{idsDoTexto(busca).size ? '' : ' Todas as palavras precisam aparecer no nome ou na categoria.'}</p>
           {grupos.length > 1 && (
             <div className="mb-4 flex flex-wrap gap-1.5">
               {[['todas', 'Todas', total]].concat(grupos.map((g) => [g.fonte, g.nome, g.itens.length])).map(([id, nome, n]) => (
@@ -701,7 +701,16 @@ function BuscaGlobal({ busca }) {
               ))}
             </div>
           )}
-          {!grupos.length && <Card><p className="text-sm text-muted-foreground">Nada encontrado. Tente uma palavra só, ou o nome no singular.</p></Card>}
+          {!grupos.length && (idsDoTexto(busca).size
+            ? (
+              <Card>
+                <p className="mb-3 text-sm">Este anúncio (<span className="font-mono">{[...idsDoTexto(busca)].join(', ')}</span>) não está nas listas da ferramenta: elas guardam os mais vendidos de cada marketplace, não todos os anúncios.</p>
+                {comSupabase
+                  ? <p className="text-sm text-muted-foreground">Busque pelo nome do produto (copie o título do anúncio), ou peça uma análise na tela <span className="font-medium text-foreground">Análise de item</span> no computador da equipe.</p>
+                  : <><p className="mb-2 text-sm text-muted-foreground">Peça a análise desse item: o Claude busca os parecidos, a concorrência e os fornecedores na China.</p><PedirAnalise aoPedir={() => {}} valorInicial={busca} /></>}
+              </Card>
+            )
+            : <Card><p className="text-sm text-muted-foreground">Nada encontrado. Tente uma palavra só, ou o nome no singular.</p></Card>)}
           <div className="grid gap-4 lg:grid-cols-2">
             {mostrar.map((g) => <CartaoDoMercado key={g.fonte} m={{ mercado: g.nome }} itens={g.itens} />)}
           </div>
