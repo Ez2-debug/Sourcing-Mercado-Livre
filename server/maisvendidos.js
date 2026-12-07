@@ -132,6 +132,7 @@ function doJoompro(l) {
     foto: l.imageUrl,
     link: l.joomproUrl,
     link_ml: l.meliUrl,
+    ml_id: l.meliProductId || undefined,
     preco: num(l.joomproPrice),
     categoria: l.meliCategoryL1Name || l.categoryL1Name || 'Outros',
     subcategoria: l.meliCategoryL2Name || l.categoryL2Name,

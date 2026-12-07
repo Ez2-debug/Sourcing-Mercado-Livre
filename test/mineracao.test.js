@@ -966,3 +966,20 @@ test('pedidos do site: entram na fila local e voltam com a situacao', async () =
     if (antes.chave === undefined) delete process.env.SUPABASE_KEY; else process.env.SUPABASE_KEY = antes.chave;
   }
 });
+
+test('analise de item: classifica as vendas contra a media da categoria', () => {
+  const { classificar, definirItem, gravarParte, lerAnalises } = require('../server/analises');
+  assert.equal(classificar(100, 40).rotulo, 'vendendo muito bem');
+  assert.equal(classificar(50, 40).rotulo, 'vendendo bem');
+  assert.equal(classificar(15, 40).rotulo, 'vendendo pouco');
+  assert.equal(classificar(4, 40).rotulo, 'vendendo fraco');
+  assert.equal(classificar(undefined, 40), undefined);
+  definirItem('teste-luz', { titulo: 'Luz', referencia: 'MLB7' });
+  gravarParte('teste-luz', 'ml', JSON.stringify({ columns: ['productId', 'title', 'categoryL1Name', 'sales1m', 'buyBoxPrice'], data: [['MLB7', 'Luz Laser Bike', 'Esportes', 4, 60]] }));
+  gravarParte('teste-luz', 'categoria', JSON.stringify({ columns: ['categoryName', 'periodDate', 'categoryOrders', 'categoryProductsWithSalesCount', 'categoryAvgTicket'], data: [['Faróis', '2026-11-01', 43221, 1035, 47.4]] }));
+  const a = lerAnalises().find((x) => x.id === 'teste-luz');
+  assert.equal(a.resumo.media_por_produto_categoria, 41.8);
+  assert.equal(a.resumo.item_vendas_mes, 4);
+  assert.equal(a.resumo.item_classificacao.rotulo, 'vendendo fraco');
+  assert.equal(a.partes.ml.itens[0].classificacao.rotulo, 'vendendo fraco');
+});

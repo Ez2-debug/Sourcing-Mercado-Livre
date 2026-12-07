@@ -626,17 +626,39 @@ function Analise({ a }) {
       </div>
       {temDados && (
         <>
+          {(r.item_classificacao || r.nicho_classificacao) && (
+            <div className="mb-5 rounded-md border p-4">
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <h3 className="mr-auto text-sm font-semibold">Vendas no Brasil (Mercado Livre)</h3>
+                {r.item_classificacao && <Selo tom={r.item_classificacao.tom}>{r.item_classificacao.rotulo}</Selo>}
+              </div>
+              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                <Numero rotulo="Este produto" valor={r.item_vendas_mes !== undefined ? `${inteiro(r.item_vendas_mes)}/mês` : ''}
+                  nota={r.item_referencia ? `mesmo produto no catálogo · ${r.item_referencia.vendedores || '?'} vendedores` : 'sem dado do anúncio'} />
+                <Numero rotulo="Média da categoria" valor={r.media_por_produto_categoria !== undefined ? `${inteiro(r.media_por_produto_categoria)}/mês` : ''}
+                  nota={r.categoria ? `por produto que vendeu · ${r.categoria.titulo}` : ''} />
+                <Numero rotulo="Categoria inteira" valor={r.categoria ? `${inteiro(r.categoria.pedidos_mes)} pedidos` : ''}
+                  nota={r.categoria ? `${r.categoria.mes} · ticket ${reais(r.categoria.ticket_medio)}` : ''} />
+                <Numero rotulo="Nicho (parecidos)" valor={r.nicho_classificacao ? r.nicho_classificacao.rotulo.replace('vendendo ', '') : ''}
+                  nota={r.categoria ? `concorrência ${({ low: 'baixa', medium: 'média', high: 'alta' })[r.categoria.concorrencia] || '?'} · oportunidade ${({ low: 'baixa', medium: 'média', high: 'alta' })[r.categoria.oportunidade] || '?'}` : ''} />
+              </div>
+              <p className="mt-3 text-xs text-muted-foreground">
+                Régua: vendas/mês do produto contra a média da categoria. Muito bem = 2× a média ou mais; bem = acima da média; pouco = de 25% a 100%; fraco = menos de 25%.
+                Estimativas do JoomPulse (no produto, média mensal da vida do anúncio); comparação, não previsão.
+              </p>
+            </div>
+          )}
           <div className="mb-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
             <Numero rotulo="Preço no ML" valor={r.preco_ml_mediano !== undefined ? reais(r.preco_ml_mediano) : ''} nota={r.preco_ml_min !== undefined ? `de ${reais(r.preco_ml_min)} a ${reais(r.preco_ml_max)}` : ''} />
             <Numero rotulo="Vendas ML/mês" valor={inteiro(r.vendas_ml_somadas)} nota={`${r.parecidos_ml} parecidos · média, estimativa`} />
             <Numero rotulo="Vendedores" valor={inteiro(r.vendedores_mediana)} nota="mediana por produto" />
             <Numero rotulo="Vendas Shopee" valor={inteiro(r.vendas_shopee_somadas)} nota={`${r.parecidos_shopee} parecidos · 30 dias, estimativa`} />
-            <Numero rotulo="Custo na China" valor={r.menor_custo_china !== undefined ? reais(r.menor_custo_china) : ''} nota={r.menor_custo_semelhanca !== undefined ? `semelhança ${r.menor_custo_semelhanca.toFixed(2)} · conferir` : `${r.fornecedores_china} fornecedores`} />
+            <Numero rotulo="Custo na China" valor={r.menor_custo_china !== undefined ? reais(r.menor_custo_china) : ''} nota={r.menor_custo_semelhanca !== undefined ? `${r.menor_custo_e_do_item ? 'deste produto' : 'menor entre os achados'} · mín. ${inteiro(r.menor_custo_pedido_minimo)} un. · semelhança ${r.menor_custo_semelhanca.toFixed(2)}` : `${r.fornecedores_china} fornecedores`} />
             <Numero rotulo="Buscas em alta" valor={inteiro(((p.buscas && p.buscas.itens) || []).length)} nota="na categoria" />
           </div>
           <div className="grid gap-4 lg:grid-cols-3">
             {p.ml && <CartaoDoMercado m={{ mercado: 'Parecidos no Mercado Livre', fonte: 'JoomPulse', aviso: 'Vendas/mês: média da vida do produto, estimativa.' }}
-              itens={paraRadar(p.ml.itens, (x) => [`${inteiro(x.vendas_mes)} vendas/mês`, x.vendedores ? `${x.vendedores} vendedores` : '', x.marca ? `marca ${x.marca}` : ''].filter(Boolean).join(' · '))} />}
+              itens={paraRadar(p.ml.itens, (x) => [`${inteiro(x.vendas_mes)} vendas/mês`, x.classificacao ? x.classificacao.rotulo : '', x.vendedores ? `${x.vendedores} vendedores` : '', x.marca ? `marca ${x.marca}` : ''].filter(Boolean).join(' · '))} />}
             {p.shopee && <CartaoDoMercado m={{ mercado: 'Parecidos na Shopee', fonte: 'JoomPulse', aviso: 'Vendas em 30 dias pelo contador arredondado da Shopee, estimativa.' }}
               itens={paraRadar(p.shopee.itens, (x) => [`${inteiro(x.vendas_mes)} vendas em 30 dias`, x.internacional ? 'loja internacional' : ''].filter(Boolean).join(' · '))} />}
             {p.china && <CartaoDoMercado m={{ mercado: 'Fornecedores na China', fonte: 'JoomPro', aviso: 'Custo posto no Brasil, menor faixa de quantidade. O par é automático: confira se é o mesmo produto.' }}
@@ -685,7 +707,7 @@ function AnaliseDeItem() {
   return (
     <>
       <Card className="mb-4">
-        <CardTitulo titulo="Pesquisar um item" descricao="Cole o link de um anúncio do Mercado Livre ou escreva o nome do produto. O Claude busca os parecidos no Mercado Livre e na Shopee, fornecedores na China e o que se procura na categoria (4 consultas do JoomPulse)." />
+        <CardTitulo titulo="Pesquisar um item" descricao="Cole o link de um anúncio do Mercado Livre ou escreva o nome do produto. O Claude busca os parecidos no Mercado Livre e na Shopee, fornecedores na China e o que se procura na categoria (5 consultas do JoomPulse) e classifica se o produto está vendendo bem contra a média da categoria." />
         <PedirAnalise aoPedir={recarregar} />
       </Card>
       {comSupabase && <PedidosDoSite />}
