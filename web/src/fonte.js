@@ -211,6 +211,9 @@ export async function carregarRadar() {
   ]);
   return montarRadar({ produtos: produtos.itens, emAlta: [], shopee, tendencias, joompro, paraguai, amazon, aduana, internacional, traducoes, comprasParaguai });
 }
+export const carregarAnalises = () => (comSupabase
+  ? retrato('analises').then((r) => r || { analises: [] })
+  : local('/api/analises'));
 export const carregarMaisVendidos = () => (comSupabase
   ? retrato('mais-vendidos').then((r) => r || { marketplaces: {}, generos: [] })
   : local('/api/mais-vendidos'));

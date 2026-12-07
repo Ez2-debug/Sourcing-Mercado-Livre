@@ -268,4 +268,4 @@ function lerTipo(tipo) {
 // Quem e mais novo entre duas leituras com consultado_em.
 const maisNova = (a, b) => (!a ? b : (!b ? a : (Date.parse(b.consultado_em) > Date.parse(a.consultado_em) ? b : a)));
 
-module.exports = { CONSULTAS, TIPOS, generoDe, gravarMaisVendidos, lerMaisVendidos, lerTipo, maisNova, origemPeloVendedor };
+module.exports = { CONSULTAS, TIPOS, daShopee, doJoompro, doMercadoLivre, generoDe, lerResposta, gravarMaisVendidos, lerMaisVendidos, lerTipo, maisNova, origemPeloVendedor };

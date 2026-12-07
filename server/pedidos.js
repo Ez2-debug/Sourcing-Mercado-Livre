@@ -17,6 +17,7 @@ const { ToolError, cleanEnv } = require('./meli');
 
 const TIPOS = {
   cotacao: 'Cotar no Alibaba (Accio) os produtos de um pacote',
+  'analise-item': 'Pesquisas relacionadas a um item: parecidos no ML e na Shopee, fornecedores da China e buscas (JoomPulse, 4 consultas)',
   'mais-vendidos': 'Atualizar os mais vendidos de todos os marketplaces (JoomPulse, 8 consultas)',
   shopee: 'Atualizar os produtos da Shopee (JoomPulse)',
   joompro: 'Atualizar o catalogo de importacao da China (JoomPro)',
@@ -56,6 +57,7 @@ function criarPedido(entrada) {
   const detalhe = texto(e.texto);
   if (e.tipo === 'cotacao' && !/^\d{8}-\d{6}-ML[BM]\d{1,12}$/.test(alvo)) throw new ToolError('Para cotacao, informe em "alvo" o id do pacote.');
   if (e.tipo === 'livre' && !detalhe) throw new ToolError('Escreva o pedido em "texto".');
+  if (e.tipo === 'analise-item' && !alvo && !detalhe) throw new ToolError('Informe o link do Mercado Livre em "alvo" ou o nome do produto em "texto".');
   const pedidos = lerPedidos();
   // O mesmo pedido pendente nao entra duas vezes.
   const repetido = pedidos.find((p) => p.situacao === 'pendente' && p.tipo === e.tipo && p.alvo === alvo && p.texto === detalhe);

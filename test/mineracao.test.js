@@ -909,3 +909,21 @@ test('telas antigas leem a busca nova quando ela e mais recente', () => {
   assert.equal(s.itens[0].vendas_30_dias, 50000);
   assert.equal(s.itens[0].local_da_loja, 'Internacional');
 });
+
+test('analise de item: grava as partes e resume preco, vendas e custo na China', () => {
+  const { definirItem, gravarParte, lerAnalises } = require('../server/analises');
+  definirItem('teste-garrafa', { titulo: 'Garrafa Térmica 1L', link: 'https://meli.la/x' });
+  const colunasMl = ['productId', 'title', 'categoryL1Name', 'categoryLeafId', 'sales1m', 'buyBoxPrice', 'sellerCount'];
+  gravarParte('teste-garrafa', 'ml', JSON.stringify({ columns: colunasMl, data: [['MLB1', 'Garrafa Térmica Inox 1L', 'Casa', 'MLB9', 900, 80, 12], ['MLB2', 'Garrafa Térmica 1 Litro', 'Casa', 'MLB9', 300, 60, 4]] }));
+  gravarParte('teste-garrafa', 'china', JSON.stringify({ columns: ['joomproProductId', 'title', 'meliTitle', 'joomproPrice', 'matchScore'], data: [['j1', 'Thermos 1L', 'Garrafa Térmica', 25, 0.91], ['j2', 'Bottle', 'Garrafa', 18, 0.86]] }));
+  gravarParte('teste-garrafa', 'buscas', JSON.stringify({ columns: ['keyword', 'keywordGroup'], data: [['garrafa termica', 'search']] }));
+  const a = lerAnalises().find((x) => x.id === 'teste-garrafa');
+  assert.equal(a.resumo.parecidos_ml, 2);
+  assert.equal(a.resumo.vendas_ml_somadas, 1200);
+  assert.equal(a.resumo.preco_ml_min, 60);
+  assert.equal(a.resumo.preco_ml_max, 80);
+  assert.equal(a.resumo.menor_custo_china, 18);
+  assert.equal(a.resumo.menor_custo_semelhanca, 0.86);
+  assert.equal(a.partes.buscas.itens[0].termo, 'garrafa termica');
+  assert.throws(() => gravarParte('../fora', 'ml', '{}'), /id da analise/);
+});

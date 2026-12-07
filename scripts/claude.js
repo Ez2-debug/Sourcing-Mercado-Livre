@@ -16,6 +16,9 @@
  *   node scripts/claude.js mais-vendidos-consultas        as 8 buscas de uma atualizacao completa do JoomPulse
  *   node scripts/claude.js mais-vendidos-gravar <tipo> <arquivo.json>  grava uma busca do JoomPulse
  *       tipos: ml, ml-internacional, ml-internacional-itens, shopee, shopee-internacional, joompro
+ *   node scripts/claude.js analise-item <id> <link|-> <nome do produto>   cria ou atualiza uma analise de item
+ *   node scripts/claude.js analise-consultas <palavras>   as 4 consultas da analise
+ *   node scripts/claude.js analise-gravar <id> <ml|shopee|china|buscas> <arquivo.json>
  *   node scripts/claude.js cotacao <id do pacote>          gera as duas planilhas da cotacao
  *   node scripts/claude.js sincronizar                     envia Shopee e cotacoes ao Supabase
  */
@@ -60,6 +63,17 @@ async function main() {
   }
   if (comando === 'internacional-gravar') {
     const gravado = servidor('internacional').gravarInternacional(resto[0], fs.readFileSync(resto[1], 'utf8'));
+    return { ...gravado, supabase: await servidor('supabase').sincronizarRetratos() };
+  }
+  if (comando === 'analise-item') {
+    const [id, link, ...nome] = resto;
+    return servidor('analises').definirItem(id, { link: link && link !== '-' ? link : undefined, titulo: nome.join(' ') || undefined });
+  }
+  if (comando === 'analise-consultas') {
+    return servidor('analises').consultasDaAnalise(resto.join(' '));
+  }
+  if (comando === 'analise-gravar') {
+    const gravado = servidor('analises').gravarParte(resto[0], resto[1], fs.readFileSync(resto[2], 'utf8'));
     return { ...gravado, supabase: await servidor('supabase').sincronizarRetratos() };
   }
   if (comando === 'mais-vendidos-consultas') {

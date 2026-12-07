@@ -4,7 +4,7 @@ import {
   Factory, Globe, Headset, Radar as IconeRadar, LayoutDashboard, CircleHelp, PackageSearch, RefreshCw, Search, Ship, Minus, Package, Pause, Pickaxe, Play, Plug, ShoppingBag, Store, TrendingUp,
 } from 'lucide-react';
 import {
-  COTACAO_URL, carregarCotacoesCompletas, carregarEmAlta, carregarAmazon, carregarCambio, carregarIntegracoes, carregarRadar, carregarInternacional, carregarMaisVendidos, carregarJoompro, carregarSuportify, carregarPacote, carregarPacotes, carregarPedidos, carregarProdutos,
+  COTACAO_URL, carregarCotacoesCompletas, carregarEmAlta, carregarAmazon, carregarCambio, carregarIntegracoes, carregarRadar, carregarInternacional, carregarMaisVendidos, carregarAnalises, carregarJoompro, carregarSuportify, carregarPacote, carregarPacotes, carregarPedidos, carregarProdutos,
   carregarShopee, carregarVisaoGeral, comSupabase, comandarMinerador, compararNaAmazon, criarPedido, gerarPlanilhas, supabase,
 } from './fonte.js';
 import { Aviso, Botao, Card, CardTitulo, Carregando, Indicador, Selo, Tabela } from './ui.jsx';
@@ -568,6 +568,104 @@ function Radar() {
           <p className="mt-4 text-xs text-muted-foreground">{d.aviso}</p>
         </>
       )}
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Analise de item                                                     */
+/* ------------------------------------------------------------------ */
+
+const paraRadar = (lista, sinal) => (lista || []).map((p) => ({ titulo: p.titulo, link: p.link, foto: p.foto, preco: p.preco, moeda: 'BRL', sinal: sinal(p) }));
+
+function Numero({ rotulo, valor, nota }) {
+  return (
+    <div className="min-w-0 border-l pl-3">
+      <div className="font-mono text-[10px] tracking-[0.12em] text-muted-foreground uppercase">{rotulo}</div>
+      <div className="text-lg font-semibold tabular-nums">{valor || '—'}</div>
+      {nota && <div className="text-xs text-muted-foreground">{nota}</div>}
+    </div>
+  );
+}
+
+function PedirAnalise({ aoPedir }) {
+  const [texto, setTexto] = useState('');
+  const [estado, setEstado] = useState(null);
+  if (comSupabase) return null;
+  const enviar = (e) => {
+    e.preventDefault();
+    const v = texto.trim();
+    const link = /^https?:\/\//i.test(v) ? v : '';
+    criarPedido({ tipo: 'analise-item', alvo: link, texto: link ? '' : v }).then(() => { setTexto(''); setEstado('ok'); aoPedir(); }, (err) => setEstado(err.message));
+  };
+  return (
+    <form onSubmit={enviar} className="flex flex-wrap gap-2">
+      <input value={texto} onChange={(e) => setTexto(e.target.value)} required maxLength={1000}
+        placeholder="Link do Mercado Livre ou nome do produto (ex.: garrafa térmica inox 1 litro)"
+        className="h-9 min-w-0 flex-1 rounded-md border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-primary/40" />
+      <Botao type="submit"><Bot className="size-4" />Pedir análise ao Claude</Botao>
+      {estado && <span className="w-full text-xs text-muted-foreground">{estado === 'ok' ? 'Pedido na fila do Claude. A análise aparece aqui quando ele terminar.' : estado}</span>}
+    </form>
+  );
+}
+
+function Analise({ a }) {
+  const r = a.resumo || {};
+  const p = a.partes || {};
+  const temDados = Object.keys(p).length > 0;
+  return (
+    <Card>
+      <div className="mb-4 flex flex-wrap items-start gap-3">
+        <div className="mr-auto min-w-0">
+          <h2 className="text-base font-semibold">{a.item && a.item.titulo ? a.item.titulo : 'Item sem nome'}</h2>
+          <p className="text-xs text-muted-foreground">
+            {a.item && a.item.link && linkSeguro(a.item.link) ? <a className="underline-offset-2 hover:text-primary hover:underline" href={a.item.link} target="_blank" rel="noopener noreferrer">anúncio original</a> : null}
+            {a.atualizado_em ? ` · atualizada em ${hora(a.atualizado_em)}` : ''}
+          </p>
+        </div>
+        {!temDados && <Selo tom="alerta">aguardando pesquisa</Selo>}
+      </div>
+      {temDados && (
+        <>
+          <div className="mb-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+            <Numero rotulo="Preço no ML" valor={r.preco_ml_mediano !== undefined ? reais(r.preco_ml_mediano) : ''} nota={r.preco_ml_min !== undefined ? `de ${reais(r.preco_ml_min)} a ${reais(r.preco_ml_max)}` : ''} />
+            <Numero rotulo="Vendas ML/mês" valor={inteiro(r.vendas_ml_somadas)} nota={`${r.parecidos_ml} parecidos · média, estimativa`} />
+            <Numero rotulo="Vendedores" valor={inteiro(r.vendedores_mediana)} nota="mediana por produto" />
+            <Numero rotulo="Vendas Shopee" valor={inteiro(r.vendas_shopee_somadas)} nota={`${r.parecidos_shopee} parecidos · 30 dias, estimativa`} />
+            <Numero rotulo="Custo na China" valor={r.menor_custo_china !== undefined ? reais(r.menor_custo_china) : ''} nota={r.menor_custo_semelhanca !== undefined ? `semelhança ${r.menor_custo_semelhanca.toFixed(2)} · conferir` : `${r.fornecedores_china} fornecedores`} />
+            <Numero rotulo="Buscas em alta" valor={inteiro(((p.buscas && p.buscas.itens) || []).length)} nota="na categoria" />
+          </div>
+          <div className="grid gap-4 lg:grid-cols-3">
+            {p.ml && <CartaoDoMercado m={{ mercado: 'Parecidos no Mercado Livre', fonte: 'JoomPulse', aviso: 'Vendas/mês: média da vida do produto, estimativa.' }}
+              itens={paraRadar(p.ml.itens, (x) => [`${inteiro(x.vendas_mes)} vendas/mês`, x.vendedores ? `${x.vendedores} vendedores` : '', x.marca ? `marca ${x.marca}` : ''].filter(Boolean).join(' · '))} />}
+            {p.shopee && <CartaoDoMercado m={{ mercado: 'Parecidos na Shopee', fonte: 'JoomPulse', aviso: 'Vendas em 30 dias pelo contador arredondado da Shopee, estimativa.' }}
+              itens={paraRadar(p.shopee.itens, (x) => [`${inteiro(x.vendas_mes)} vendas em 30 dias`, x.internacional ? 'loja internacional' : ''].filter(Boolean).join(' · '))} />}
+            {p.china && <CartaoDoMercado m={{ mercado: 'Fornecedores na China', fonte: 'JoomPro', aviso: 'Custo posto no Brasil, menor faixa de quantidade. O par é automático: confira se é o mesmo produto.' }}
+              itens={paraRadar(p.china.itens, (x) => [`semelhança ${typeof x.semelhanca === 'number' ? x.semelhanca.toFixed(2) : '?'}`, x.pedido_minimo ? `mín. ${inteiro(x.pedido_minimo)} un.` : '', typeof x.preco_ml === 'number' ? `ML ${reais(x.preco_ml)}` : ''].filter(Boolean).join(' · '))} />}
+          </div>
+          {p.buscas && p.buscas.itens.length > 0 && (
+            <div className="mt-4">
+              <div className="mb-1.5 font-mono text-[10px] tracking-[0.12em] text-muted-foreground uppercase">O que se busca na categoria</div>
+              <div className="flex flex-wrap gap-1.5">{p.buscas.itens.slice(0, 20).map((b) => <span key={b.termo} className="rounded-sm border px-2 py-0.5 text-xs">{b.termo}</span>)}</div>
+            </div>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
+function AnaliseDeItem() {
+  const { dados: d, erro, carregando, recarregar } = useDados(carregarAnalises, 30000);
+  return (
+    <>
+      <Card className="mb-4">
+        <CardTitulo titulo="Pesquisar um item" descricao="Cole o link de um anúncio do Mercado Livre ou escreva o nome do produto. O Claude busca os parecidos no Mercado Livre e na Shopee, fornecedores na China e o que se procura na categoria (4 consultas do JoomPulse)." />
+        <PedirAnalise aoPedir={recarregar} />
+      </Card>
+      <Estado erro={erro} carregando={carregando} dados={d} />
+      {d && !d.analises.length && <Card><p className="text-sm text-muted-foreground">Nenhuma análise ainda.</p></Card>}
+      <div className="grid gap-4">{d && d.analises.map((a) => <Analise key={a.id} a={a} />)}</div>
     </>
   );
 }
@@ -1296,6 +1394,7 @@ const TODAS_AS_TELAS = [
   ['importados', 'Importados → Brasil', Ship, Importados, 'O que o Brasil compra da China e dos EUA, no Mercado Livre e na Shopee', 'Visão geral'],
   ['painel', 'Painel', LayoutDashboard, Painel, 'Mineração ao vivo e resumo do dia', 'Visão geral'],
   ['alta', 'Em alta', TrendingUp, EmAlta, 'Produtos aptos que subiram no ranking do Mercado Livre', 'Visão geral'],
+  ['analise', 'Análise de item', PackageSearch, AnaliseDeItem, 'Pesquisas relacionadas a um produto: parecidos, concorrência, preço e custo na China', 'Marketplaces'],
   ['mais-vendidos', 'Mais vendidos', TrendingUp, () => <MaisVendidos />, 'Por marketplace e categoria, com filtro por gênero', 'Marketplaces'],
   ['ml', 'Mercado Livre · Brasil', Store, MercadoLivreBrasil, 'Ranking do Mercado Livre Brasil: a demanda que a Compra Internacional atende', 'Marketplaces'],
   ['ml-mx', 'Mercado Libre · México', Store, MercadoLivreMexico, 'Ranking do Mercado Libre México, com preços em pesos', 'Marketplaces'],
