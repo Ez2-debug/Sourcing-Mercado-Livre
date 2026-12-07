@@ -210,7 +210,7 @@ function Painel() {
         <Indicador rotulo="Aptos para cotação" valor={d.hoje.aptos} nota="sem marca conhecida nem alerta" icone={CheckCircle2} />
         <Indicador rotulo="Categorias acompanhadas" valor={d.categorias_acompanhadas} nota="mineradas em rodízio" icone={ClipboardList} />
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
           <CardTitulo titulo="Sugestões de hoje" descricao="Aptos com maior prioridade de triagem. Prioridade é regra de triagem, não medida de demanda." />
           <div className="grid gap-3">
@@ -562,7 +562,7 @@ function Radar() {
               <ul className="grid divide-y md:grid-cols-2 md:gap-x-6 md:divide-y-0">{cruzados.map((c) => <ItemDoRadar key={c.titulo} item={c} />)}</ul>
             </Card>
           )}
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {mercados.filter(({ m, itens }) => itens.length || (categoria === 'todas' && m.pendente)).map(({ m, itens }) => <CartaoDoMercado key={m.id} m={m} itens={itens} />)}
           </div>
           <p className="mt-4 text-xs text-muted-foreground">{d.aviso}</p>
@@ -656,7 +656,7 @@ function Analise({ a }) {
             <Numero rotulo="Custo na China" valor={r.menor_custo_china !== undefined ? reais(r.menor_custo_china) : ''} nota={r.menor_custo_semelhanca !== undefined ? `${r.menor_custo_e_do_item ? 'deste produto' : 'menor entre os achados'} · mín. ${inteiro(r.menor_custo_pedido_minimo)} un. · semelhança ${r.menor_custo_semelhanca.toFixed(2)}` : `${r.fornecedores_china} fornecedores`} />
             <Numero rotulo="Buscas em alta" valor={inteiro(((p.buscas && p.buscas.itens) || []).length)} nota="na categoria" />
           </div>
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 2xl:grid-cols-3">
             {p.ml && <CartaoDoMercado m={{ mercado: 'Parecidos no Mercado Livre', fonte: 'JoomPulse', aviso: 'Vendas/mês: média da vida do produto, estimativa.' }}
               itens={paraRadar(p.ml.itens, (x) => [`${inteiro(x.vendas_mes)} vendas/mês`, x.classificacao ? x.classificacao.rotulo : '', x.vendedores ? `${x.vendedores} vendedores` : '', x.marca ? `marca ${x.marca}` : ''].filter(Boolean).join(' · '))} />}
             {p.shopee && <CartaoDoMercado m={{ mercado: 'Parecidos na Shopee', fonte: 'JoomPulse', aviso: 'Vendas em 30 dias pelo contador arredondado da Shopee, estimativa.' }}
@@ -758,7 +758,7 @@ function BuscaGlobal({ busca }) {
               </Card>
             )
             : <Card><p className="text-sm text-muted-foreground">Nada encontrado. Tente uma palavra só, ou o nome no singular.</p></Card>)}
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {mostrar.map((g) => <CartaoDoMercado key={g.fonte} m={{ mercado: g.nome }} itens={g.itens} />)}
           </div>
         </>
