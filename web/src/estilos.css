@@ -99,3 +99,10 @@
 @keyframes pulso { 50% { opacity: .35; transform: scale(.75); } }
 .pulsa { animation: pulso 1.3s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .ao-vivo::after, .pulsa { animation: none; } }
+
+/* Briefing do produto: ao imprimir, so a janela do briefing vai para o papel. */
+@media print {
+  body.imprimindo-briefing #root { display: none !important; }
+  body.imprimindo-briefing .briefing { color: #111; background: #fff; }
+  @page { margin: 14mm; }
+}

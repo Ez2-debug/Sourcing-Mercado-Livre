@@ -13,6 +13,8 @@ import { baixarPlanilha } from './planilha.js';
 import { CATEGORIAS, categoriaAmpla } from './categorias.js';
 import { ComoFunciona, JanelaDeAjuda } from './ajuda.jsx';
 import { agruparResultados, idsDoTexto, juntarFontes } from './buscaglobal.js';
+import { createPortal } from 'react-dom';
+import { PREMISSAS_PADRAO, montarBriefing } from './briefing.js';
 
 /* ------------------------------------------------------------------ */
 /* Apoio                                                               */
@@ -608,12 +610,73 @@ function PedirAnalise({ aoPedir, valorInicial }) {
   );
 }
 
+const TOM_DA_RECOMENDACAO = { priorizar: 'ok', avaliar: 'primario', testar: 'primario', aguardar: 'alerta', 'nao-priorizar': 'erro' };
+
+// Briefing de uma pagina: premissas ajustaveis, copiar texto e imprimir (PDF).
+function Briefing({ a, aoFechar }) {
+  const [comissao, setComissao] = useState(Math.round(PREMISSAS_PADRAO.comissao * 1000) / 10);
+  const [frete, setFrete] = useState(PREMISSAS_PADRAO.frete);
+  const precoInicial = (a.item && typeof a.item.preco === 'number' ? a.item.preco : (a.resumo || {}).preco_ml_mediano) || 0;
+  const [preco, setPreco] = useState(Math.round(precoInicial * 100) / 100);
+  const [copiado, setCopiado] = useState(false);
+  const b = montarBriefing(a, { comissao: (Number(comissao) || 0) / 100, frete: Number(frete) || 0 }, Number(preco) || undefined);
+  useEffect(() => {
+    const tecla = (e) => { if (e.key === 'Escape') aoFechar(); };
+    window.addEventListener('keydown', tecla);
+    document.body.classList.add('imprimindo-briefing');
+    return () => { window.removeEventListener('keydown', tecla); document.body.classList.remove('imprimindo-briefing'); };
+  }, [aoFechar]);
+  const copiar = () => navigator.clipboard.writeText(b.texto).then(() => { setCopiado(true); setTimeout(() => setCopiado(false), 1500); });
+  const campo = 'h-8 w-24 rounded-md border bg-background px-2 text-sm tabular-nums outline-none focus:ring-2 focus:ring-primary/40';
+  return createPortal(
+    <div className="janela-briefing fixed inset-0 z-50 grid place-items-center bg-black/45 p-4 print:static print:block print:bg-transparent print:p-0" onClick={aoFechar}>
+      <div role="dialog" aria-modal="true" aria-labelledby="titulo-briefing" onClick={(e) => e.stopPropagation()}
+        className="briefing max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-lg border bg-card p-6 print:max-h-none print:overflow-visible print:border-0 print:p-0">
+        <div className="mb-4 flex flex-wrap items-start gap-3">
+          <div className="mr-auto min-w-0">
+            <div className="font-mono text-[10px] tracking-[0.14em] text-muted-foreground uppercase">Briefing do produto</div>
+            <h2 id="titulo-briefing" className="text-lg font-semibold">{(a.item && a.item.titulo) || 'Produto'}</h2>
+            <p className="text-xs text-muted-foreground">Gerado em {new Date().toLocaleDateString('pt-BR')} · vendas e faturamento são estimativas do JoomPulse</p>
+          </div>
+          <div className="flex gap-2 print:hidden">
+            <Botao pequeno onClick={copiar}>{copiado ? 'Copiado' : 'Copiar texto'}</Botao>
+            <Botao pequeno onClick={() => window.print()}>Imprimir / PDF</Botao>
+            <button onClick={aoFechar} aria-label="Fechar" className="grid size-8 place-items-center rounded-md border text-muted-foreground hover:bg-muted">✕</button>
+          </div>
+        </div>
+        <div className="mb-5 flex flex-wrap items-end gap-4 rounded-md bg-muted p-3 text-sm print:hidden">
+          <label className="grid gap-1"><span className="text-xs text-muted-foreground">Preço de venda (R$)</span><input type="number" step="0.01" min="0" value={preco} onChange={(e) => setPreco(e.target.value)} className={campo} /></label>
+          <label className="grid gap-1"><span className="text-xs text-muted-foreground">Comissão do ML (%)</span><input type="number" step="0.5" min="0" max="50" value={comissao} onChange={(e) => setComissao(e.target.value)} className={campo} /></label>
+          <label className="grid gap-1"><span className="text-xs text-muted-foreground">Frete por unidade (R$)</span><input type="number" step="0.5" min="0" value={frete} onChange={(e) => setFrete(e.target.value)} className={campo} /></label>
+          <span className="text-xs text-muted-foreground">Ajuste as premissas; a conta e a recomendação mudam na hora.</span>
+        </div>
+        <div className="mb-5 flex items-start gap-3 rounded-md border p-3">
+          <Selo tom={TOM_DA_RECOMENDACAO[b.recomendacao.nivel] || 'neutro'}>{b.recomendacao.nivel.replace('-', ' ')}</Selo>
+          <p className="text-sm">{b.recomendacao.texto}</p>
+        </div>
+        <div className="grid gap-4 text-sm">
+          {b.secoes.filter((sec) => sec.titulo !== 'Recomendação').map((sec) => (
+            <section key={sec.titulo}>
+              <h3 className="mb-1 font-mono text-[11px] tracking-[0.12em] text-muted-foreground uppercase">{sec.titulo}</h3>
+              <ul className="grid gap-0.5">{sec.linhas.map((l, i) => <li key={i} className="break-words">{l}</li>)}</ul>
+            </section>
+          ))}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 function Analise({ a }) {
   const r = a.resumo || {};
   const p = a.partes || {};
   const temDados = Object.keys(p).length > 0;
+  const [briefing, setBriefing] = useState(false);
+  const fecharBriefing = useCallback(() => setBriefing(false), []);
   return (
     <Card>
+      {briefing && <Briefing a={a} aoFechar={fecharBriefing} />}
       <div className="mb-4 flex flex-wrap items-start gap-3">
         <div className="mr-auto min-w-0">
           <h2 className="text-base font-semibold">{a.item && a.item.titulo ? a.item.titulo : 'Item sem nome'}</h2>
@@ -623,6 +686,7 @@ function Analise({ a }) {
           </p>
         </div>
         {!temDados && <Selo tom="alerta">aguardando pesquisa</Selo>}
+        {temDados && <Botao pequeno onClick={() => setBriefing(true)}><FileSpreadsheet className="size-4" />Briefing</Botao>}
       </div>
       {temDados && (
         <>
