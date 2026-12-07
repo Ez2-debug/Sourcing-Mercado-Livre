@@ -927,3 +927,42 @@ test('analise de item: grava as partes e resume preco, vendas e custo na China',
   assert.equal(a.partes.buscas.itens[0].termo, 'garrafa termica');
   assert.throws(() => gravarParte('../fora', 'ml', '{}'), /id da analise/);
 });
+
+test('pedidos do site: entram na fila local e voltam com a situacao', async () => {
+  const http = require('node:http');
+  const remotos = [{ id: '11111111-2222-3333-4444-555555555555', tipo: 'analise-item', alvo: '', texto: 'garrafa termica', situacao: 'pendente', pedido_local: null }];
+  const patches = [];
+  const srv = http.createServer((req, res) => {
+    let corpo = '';
+    req.on('data', (c) => { corpo += c; });
+    req.on('end', () => {
+      if (req.method === 'GET') { res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify(remotos.filter((r) => r.situacao === 'pendente' || r.situacao === 'na fila'))); }
+      const mudanca = JSON.parse(corpo);
+      patches.push(mudanca);
+      Object.assign(remotos[0], mudanca);
+      res.statusCode = 204; return res.end();
+    });
+  });
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+  const antes = { url: process.env.SUPABASE_URL, chave: process.env.SUPABASE_KEY };
+  process.env.SUPABASE_URL = `http://127.0.0.1:${srv.address().port}`;
+  process.env.SUPABASE_KEY = 'chave-de-teste';
+  try {
+    const { sincronizarPedidos } = require('../server/supabase');
+    const { concluirPedido, lerPedidos } = require('../server/pedidos');
+    assert.deepEqual(await sincronizarPedidos(), { novos: 1, devolvidos: 0 });
+    const local = lerPedidos().find((p) => p.remoto === remotos[0].id);
+    assert.equal(local.texto, 'garrafa termica');
+    assert.equal(remotos[0].situacao, 'na fila');
+    assert.equal(remotos[0].pedido_local, local.id);
+    assert.deepEqual(await sincronizarPedidos(), { novos: 0, devolvidos: 0 }, 'nada muda enquanto o Claude nao conclui');
+    concluirPedido(local.id, 'concluido', 'Analise pronta');
+    assert.deepEqual(await sincronizarPedidos(), { novos: 0, devolvidos: 1 });
+    assert.equal(remotos[0].situacao, 'concluido');
+    assert.equal(remotos[0].resultado, 'Analise pronta');
+  } finally {
+    srv.close();
+    if (antes.url === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = antes.url;
+    if (antes.chave === undefined) delete process.env.SUPABASE_KEY; else process.env.SUPABASE_KEY = antes.chave;
+  }
+});

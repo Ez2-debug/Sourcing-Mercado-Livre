@@ -60,10 +60,13 @@ function criarPedido(entrada) {
   if (e.tipo === 'analise-item' && !alvo && !detalhe) throw new ToolError('Informe o link do Mercado Livre em "alvo" ou o nome do produto em "texto".');
   const pedidos = lerPedidos();
   // O mesmo pedido pendente nao entra duas vezes.
-  const repetido = pedidos.find((p) => p.situacao === 'pendente' && p.tipo === e.tipo && p.alvo === alvo && p.texto === detalhe);
+  const remoto = e.remoto ? texto(e.remoto).slice(0, 64) : undefined;
+  const repetido = pedidos.find((p) => (remoto && p.remoto === remoto) || (p.situacao === 'pendente' && p.tipo === e.tipo && p.alvo === alvo && p.texto === detalhe && !remoto));
   if (repetido) return repetido;
   const agora = new Date().toISOString();
   const pedido = { id: `p${Date.now().toString(36)}`, tipo: e.tipo, alvo, texto: detalhe, situacao: 'pendente', criado_em: agora };
+  // Pedido feito no site hospedado: o id dele no Supabase.
+  if (remoto) pedido.remoto = remoto;
   pedidos.unshift(pedido);
   gravar(pedidos);
   return pedido;

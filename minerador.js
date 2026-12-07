@@ -50,7 +50,16 @@ const { atualizarComprasParaguai, lerComprasParaguai } = require('./server/compr
 const { lerMaisVendidos } = require('./server/maisvendidos');
 const { lerAnalises } = require('./server/analises');
 const { siteDoId } = require('./server/meli');
-const { sincronizarRetratos } = require('./server/supabase');
+const { sincronizarPedidos, sincronizarRetratos } = require('./server/supabase');
+
+// Pedidos feitos no site hospedado entram na fila do Claude deste computador.
+async function conferirPedidosDoSite() {
+  const r = await sincronizarPedidos().catch((err) => ({ erro: err.message }));
+  if (r && r.erro) log(`pedidos do site: ${r.erro}`);
+  else if (r && (r.novos || r.devolvidos)) log(`pedidos do site: ${r.novos} novos, ${r.devolvidos} devolvidos`);
+}
+setInterval(conferirPedidosDoSite, 3 * 60 * 1000).unref();
+setTimeout(conferirPedidosDoSite, 15 * 1000).unref();
 const { TIPOS, criarPedido, lerPedidos } = require('./server/pedidos');
 const { todosOsProdutos } = require('./server/mineracao');
 const { ncmCurto, situacao: situacaoDoProduto } = require('./server/indicadores');

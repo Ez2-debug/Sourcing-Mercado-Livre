@@ -231,7 +231,22 @@ export const carregarPacotes = () => (comSupabase
   : local('/api/accio'));
 export const carregarPacote = (id) => (comSupabase ? pacoteDoSupabase(id) : local(`/api/accio/pacote?id=${encodeURIComponent(id)}`));
 export const carregarPedidos = () => local('/api/pedidos');
-export const criarPedido = (pedido) => comando('/api/pedidos', pedido);
+// No computador, o pedido vai direto para a fila local; no site hospedado, para
+// a tabela chs_pedidos, de onde o minerador o traz (supabase/pedidos.sql).
+const TIPOS_DO_SITE = new Set(['analise-item', 'mais-vendidos', 'livre']);
+export async function criarPedido(pedido) {
+  if (!comSupabase) return comando('/api/pedidos', pedido);
+  if (!TIPOS_DO_SITE.has(pedido.tipo)) throw new Error('Este pedido só pode ser feito no computador da equipe.');
+  const { error } = await supabase.from('chs_pedidos').insert({ tipo: pedido.tipo, alvo: pedido.alvo || '', texto: pedido.texto || '' });
+  if (error) {
+    if (/chs_pedidos|schema cache|does not exist/i.test(error.message || '')) throw new Error('Pedidos pelo site ainda não foram ativados: rode supabase/pedidos.sql no Supabase.');
+    throw new Error(error.message);
+  }
+  return { ok: true };
+}
+export const carregarPedidosDoSite = async () => (comSupabase
+  ? { pedidos: conferir(await supabase.from('chs_pedidos').select('id, tipo, alvo, texto, situacao, resultado, criado_em, atualizado_em').order('criado_em', { ascending: false }).limit(30)) }
+  : { pedidos: [] });
 export const gerarPlanilhas = (id) => comando(`/api/accio/planilha?id=${encodeURIComponent(id)}`);
 export const comandarMinerador = (nome) => comando(`/api/${nome}`);
 

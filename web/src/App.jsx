@@ -4,7 +4,7 @@ import {
   Factory, Globe, Headset, Radar as IconeRadar, LayoutDashboard, CircleHelp, PackageSearch, RefreshCw, Search, Ship, Minus, Package, Pause, Pickaxe, Play, Plug, ShoppingBag, Store, TrendingUp,
 } from 'lucide-react';
 import {
-  COTACAO_URL, carregarCotacoesCompletas, carregarEmAlta, carregarAmazon, carregarCambio, carregarIntegracoes, carregarRadar, carregarInternacional, carregarMaisVendidos, carregarAnalises, carregarJoompro, carregarSuportify, carregarPacote, carregarPacotes, carregarPedidos, carregarProdutos,
+  COTACAO_URL, carregarCotacoesCompletas, carregarEmAlta, carregarAmazon, carregarCambio, carregarIntegracoes, carregarRadar, carregarInternacional, carregarMaisVendidos, carregarAnalises, carregarPedidosDoSite, carregarJoompro, carregarSuportify, carregarPacote, carregarPacotes, carregarPedidos, carregarProdutos,
   carregarShopee, carregarVisaoGeral, comSupabase, comandarMinerador, compararNaAmazon, criarPedido, gerarPlanilhas, supabase,
 } from './fonte.js';
 import { Aviso, Botao, Card, CardTitulo, Carregando, Indicador, Selo, Tabela } from './ui.jsx';
@@ -591,7 +591,6 @@ function Numero({ rotulo, valor, nota }) {
 function PedirAnalise({ aoPedir, valorInicial }) {
   const [texto, setTexto] = useState(valorInicial || '');
   const [estado, setEstado] = useState(null);
-  if (comSupabase) return null;
   const enviar = (e) => {
     e.preventDefault();
     const v = texto.trim();
@@ -604,7 +603,7 @@ function PedirAnalise({ aoPedir, valorInicial }) {
         placeholder="Link do Mercado Livre ou nome do produto (ex.: garrafa térmica inox 1 litro)"
         className="h-9 min-w-0 flex-1 rounded-md border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-primary/40" />
       <Botao type="submit"><Bot className="size-4" />Pedir análise ao Claude</Botao>
-      {estado && <span className="w-full text-xs text-muted-foreground">{estado === 'ok' ? 'Pedido na fila do Claude. A análise aparece aqui quando ele terminar.' : estado}</span>}
+      {estado && <span className="w-full text-xs text-muted-foreground">{estado === 'ok' ? (comSupabase ? 'Pedido enviado. O computador da equipe o coloca na fila do Claude em até 3 minutos; a análise aparece aqui quando ficar pronta.' : 'Pedido na fila do Claude. A análise aparece aqui quando ele terminar.') : estado}</span>}
     </form>
   );
 }
@@ -655,6 +654,32 @@ function Analise({ a }) {
   );
 }
 
+const SITUACAO_NO_SITE = { pendente: ['neutro', 'enviado'], 'na fila': ['primario', 'na fila do Claude'], concluido: ['ok', 'concluído'], falhou: ['erro', 'falhou'] };
+
+function PedidosDoSite() {
+  const { dados: d, erro } = useDados(carregarPedidosDoSite, 30000);
+  if (erro) return <Card className="mb-4"><p className="text-sm text-muted-foreground">Pedidos pelo site ainda não ativados (falta rodar supabase/pedidos.sql no Supabase).</p></Card>;
+  if (!d || !d.pedidos.length) return null;
+  return (
+    <Card className="mb-4 p-4">
+      <h2 className="mb-2 text-sm font-semibold">Pedidos feitos pelo site</h2>
+      <ul className="divide-y">
+        {d.pedidos.map((p) => {
+          const [tom, rotulo] = SITUACAO_NO_SITE[p.situacao] || ['neutro', p.situacao];
+          return (
+            <li key={p.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+              <span className="min-w-0 flex-1 truncate" title={p.alvo || p.texto}>{p.texto || p.alvo}</span>
+              <span className="text-xs text-muted-foreground">{hora(p.criado_em)}</span>
+              <Selo tom={tom}>{rotulo}</Selo>
+              {p.resultado && <span className="w-full text-xs text-muted-foreground">{p.resultado}</span>}
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
 function AnaliseDeItem() {
   const { dados: d, erro, carregando, recarregar } = useDados(carregarAnalises, 30000);
   return (
@@ -663,6 +688,7 @@ function AnaliseDeItem() {
         <CardTitulo titulo="Pesquisar um item" descricao="Cole o link de um anúncio do Mercado Livre ou escreva o nome do produto. O Claude busca os parecidos no Mercado Livre e na Shopee, fornecedores na China e o que se procura na categoria (4 consultas do JoomPulse)." />
         <PedirAnalise aoPedir={recarregar} />
       </Card>
+      {comSupabase && <PedidosDoSite />}
       <Estado erro={erro} carregando={carregando} dados={d} />
       {d && !d.analises.length && <Card><p className="text-sm text-muted-foreground">Nenhuma análise ainda.</p></Card>}
       <div className="grid gap-4">{d && d.analises.map((a) => <Analise key={a.id} a={a} />)}</div>
@@ -705,9 +731,8 @@ function BuscaGlobal({ busca }) {
             ? (
               <Card>
                 <p className="mb-3 text-sm">Este anúncio (<span className="font-mono">{[...idsDoTexto(busca)].join(', ')}</span>) não está nas listas da ferramenta: elas guardam os mais vendidos de cada marketplace, não todos os anúncios.</p>
-                {comSupabase
-                  ? <p className="text-sm text-muted-foreground">Busque pelo nome do produto (copie o título do anúncio), ou peça uma análise na tela <span className="font-medium text-foreground">Análise de item</span> no computador da equipe.</p>
-                  : <><p className="mb-2 text-sm text-muted-foreground">Peça a análise desse item: o Claude busca os parecidos, a concorrência e os fornecedores na China.</p><PedirAnalise aoPedir={() => {}} valorInicial={busca} /></>}
+                <p className="mb-2 text-sm text-muted-foreground">Peça a análise desse item: o Claude busca os parecidos, a concorrência e os fornecedores na China. Se puder, escreva também o nome do produto: o Mercado Livre não deixa ler o anúncio só pelo link.</p>
+                <PedirAnalise aoPedir={() => {}} valorInicial={busca} />
               </Card>
             )
             : <Card><p className="text-sm text-muted-foreground">Nada encontrado. Tente uma palavra só, ou o nome no singular.</p></Card>)}
@@ -1018,8 +1043,8 @@ function Tendencia({ valor }) {
 
 function PedirAoClaude({ pedido, rotulo }) {
   const [estado, setEstado] = useState(null);
-  // Na versao hospedada nao ha backend local para receber o pedido.
-  if (comSupabase) return null;
+  // No site hospedado so alguns pedidos sao aceitos (supabase/pedidos.sql).
+  if (comSupabase && !['analise-item', 'mais-vendidos', 'livre'].includes(pedido.tipo)) return null;
   const pedir = () => criarPedido(pedido).then(() => setEstado('ok'), (e) => setEstado(e.message));
   if (estado === 'ok') return <Selo tom="primario"><Bot className="size-3" />Pedido na fila do Claude</Selo>;
   return <Botao pequeno onClick={pedir} title={estado || ''}><Bot className="size-4" />{rotulo}</Botao>;

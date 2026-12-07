@@ -65,6 +65,58 @@ async function upsert(cfg, tabela, conflito, linhas) {
   }
 }
 
+// Pedidos feitos no site hospedado (tabela chs_pedidos, supabase/pedidos.sql):
+// os novos entram na fila do Claude neste computador; os que o Claude ja
+// concluiu voltam com a situacao e o resumo. Sem a tabela, nao faz nada.
+async function pedidoRest(cfg, metodo, caminho, corpo) {
+  const res = await fetch(`${cfg.url}/rest/v1/${caminho}`, {
+    method: metodo,
+    headers: { apikey: cfg.chave, authorization: `Bearer ${cfg.chave}`, 'content-type': 'application/json', prefer: 'return=minimal' },
+    body: corpo ? JSON.stringify(corpo) : undefined,
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!res.ok) {
+    let detalhe = '';
+    try { const c = await res.json(); detalhe = c.message || c.code || ''; } catch (_) { /* sem corpo */ }
+    const err = new Error(`HTTP ${res.status} ${detalhe}`.trim());
+    err.semTabela = res.status === 404 || /PGRST205|does not exist|schema cache/i.test(detalhe);
+    throw err;
+  }
+  return metodo === 'GET' ? res.json() : null;
+}
+
+async function sincronizarPedidos() {
+  let cfg;
+  try { cfg = config(); } catch (_) { return null; }
+  if (!cfg) return null;
+  const { criarPedido, lerPedidos } = require('./pedidos');
+  try {
+    const remotos = await pedidoRest(cfg, 'GET', 'chs_pedidos?select=id,tipo,alvo,texto,situacao,pedido_local&situacao=in.(pendente,na%20fila)&order=criado_em.asc&limit=50');
+    const locais = lerPedidos();
+    let novos = 0;
+    let devolvidos = 0;
+    for (const r of remotos) {
+      if (!/^[0-9a-f-]{36}$/.test(r.id)) continue;
+      const filtro = `chs_pedidos?id=eq.${r.id}`;
+      if (r.situacao === 'pendente') {
+        const p = criarPedido({ tipo: r.tipo, alvo: r.alvo, texto: r.texto, remoto: r.id });
+        await pedidoRest(cfg, 'PATCH', filtro, { situacao: 'na fila', pedido_local: p.id, atualizado_em: new Date().toISOString() });
+        novos += 1;
+      } else {
+        const p = locais.find((x) => x.remoto === r.id || x.id === r.pedido_local);
+        if (p && (p.situacao === 'concluido' || p.situacao === 'falhou')) {
+          await pedidoRest(cfg, 'PATCH', filtro, { situacao: p.situacao, resultado: p.resultado || null, atualizado_em: new Date().toISOString() });
+          devolvidos += 1;
+        }
+      }
+    }
+    return { novos, devolvidos };
+  } catch (err) {
+    if (err.semTabela) return { erro: 'tabela chs_pedidos nao existe: rode supabase/pedidos.sql' };
+    return { erro: err.message };
+  }
+}
+
 function linhaDoProduto(m, p) {
   const an = p.anuncios || {};
   const est = p.estimativa_externa || {};
@@ -204,4 +256,4 @@ async function sincronizarRetratos() {
   }
 }
 
-module.exports = { configurado, salvarNoSupabase, salvarSeConfigurado, sincronizarRetratos };
+module.exports = { configurado, salvarNoSupabase, salvarSeConfigurado, sincronizarPedidos, sincronizarRetratos };

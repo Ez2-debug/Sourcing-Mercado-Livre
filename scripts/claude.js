@@ -31,10 +31,13 @@ const servidor = (nome) => require(path.join(__dirname, '..', 'server', nome));
 async function main() {
   const [comando, ...resto] = process.argv.slice(2);
   if (comando === 'pedidos') {
+    await servidor('supabase').sincronizarPedidos();
     return servidor('pedidos').lerPedidos().filter((p) => p.situacao === 'pendente');
   }
   if (comando === 'concluir') {
-    return servidor('pedidos').concluirPedido(resto[0], resto[1], resto.slice(2).join(' '));
+    const feito = servidor('pedidos').concluirPedido(resto[0], resto[1], resto.slice(2).join(' '));
+    await servidor('supabase').sincronizarPedidos();
+    return feito;
   }
   if (comando === 'shopee-consulta') {
     return JSON.parse(servidor('shopee').consultaShopee());
